@@ -46,8 +46,10 @@ def sha256(path: Path) -> str:
 
 def verify_integrity() -> list[str]:
     """Return a list of tampered files (empty if clean). No-op if the
-    checksum manifest is absent (e.g., local dev runs)."""
+    checksum manifest is absent on local dev runs; in CI it is required."""
     if not CHECKSUMS_FILE.exists():
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            return ["grading/checksums.json (missing)"]
         print("note: grading/checksums.json not found; skipping integrity check")
         return []
     expected = json.loads(CHECKSUMS_FILE.read_text())

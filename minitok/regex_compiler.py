@@ -7,7 +7,8 @@ Grammar you must support (see spec.py for the surface syntax):
     star    := atom '*'*
     atom    := LITERAL | CLASS | '(' union ')'
     CLASS   := '<letter>' | '<digit>'
-    LITERAL := alnum | escaped operator char | space | '_' | '.' etc.
+    LITERAL := any non-operator char | backslash followed by any char
+               (operators: | * ( ) and backslash; see spec.py for '<')
 
 Design guidance:
   - Parse to an AST (or postfix) with correct precedence (* > concat > |).
