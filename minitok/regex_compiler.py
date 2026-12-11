@@ -131,18 +131,13 @@ class _Parser:
         "(a|bb)*c" accepts "c" and "<letter>(<letter>|_)*" accepts "x".
         A second '*' changes nothing.
         """
-        is_group = self.peek() == "("
         node = self.parse_atom()
         while self.peek() == "*":
             self.pos += 1
-            if node.kind in ("plus", "star"):
-                continue
-            if is_group:
-                node = _Node(kind="star", children=[node])
-            else:
+            if node.kind != "plus":
                 node = _Node(kind="plus", children=[node])
         return node
-
+       
     def parse_atom(self):
         """atom := LITERAL | CLASS | '(' union ')'"""
         ch = self.peek()

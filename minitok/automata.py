@@ -196,11 +196,11 @@ def scan(dfa: DFA, spec: "TokenSpec", text: str) -> list[Token]:
             message = "no token at position {}"
             raise ScanError(message.format(position), position)
 
-        check_word_boundary(text, end)
         if label not in skipped:
             lexeme = text[position:end]
             tokens.append(Token(type=label, lexeme=lexeme, position=position))
         position = end
+
 
     return tokens
 
