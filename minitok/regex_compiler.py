@@ -29,8 +29,7 @@ SHORTHAND_CLASSES = {
     "digit": "0123456789",
 }
 
-# \t and \n mean tab and newline; any other escaped character is itself.
-ESCAPED_CHARS = {"t": "\t", "n": "\n"}
+
 
 class RegexSyntaxError(ValueError):
     """Raised for malformed regular expressions."""
@@ -175,7 +174,7 @@ class _Parser:
 
         ch = self.regex[self.pos + 1]
         self.pos += 2
-        return _Node(kind="literal", value=ESCAPED_CHARS.get(ch, ch))
+        return _Node(kind="literal", value=ch)
 
     def parse_shorthand(self):
         """Returns a class node for <letter> or <digit>.
