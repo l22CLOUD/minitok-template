@@ -33,9 +33,11 @@ and discarded by the scanner instead of being emitted.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+KNOWN_SHORTHANDS = ("letter", "digit")
 
 class SpecError(ValueError):
     """Raised when a token specification is invalid."""
@@ -73,4 +75,136 @@ def load_spec(source: str | Path) -> TokenSpec:
     priority for maximal-munch tie-breaking: earlier = higher priority).
     """
     # TODO(PART A1): implement
-    raise NotImplementedError("load_spec is not implemented yet (Part A1)")
+
+    data = parse_json(read_source(source))
+
+    token_classes = []
+    for entry in check_tokens_list(data):
+        if not isinstance(entry, dict):
+            raise SpecError("Each token entry must be an object")
+
+        name = entry.get("name")
+        if not isinstance(name, str) or not name:
+            raise SpecError("Token entry must have a non-empty string 'name'")
+
+        skip = entry.get("skip", False)
+        if not isinstance(skip, bool):
+            raise SpecError("Token '{}': skip must be true or false".format(name))
+
+        token = TokenClass(name=name, regex=entry.get("regex", ""), skip=skip)
+        check_regex(token.name, token.regex)
+        token_classes.append(token)
+
+
+    check_duplicates(token_classes)
+    return TokenSpec(tokens=token_classes)
+
+
+# Returns the JSON text: source itself if it starts with '{', otherwise the contents of the file it names.
+def read_source(source):
+    if isinstance(source, str) and source.lstrip().startswith("{"):
+        return source
+    with open(Path(source) , "r" , encoding="utf-8") as f:
+        return f.read()
+
+
+#Decodes text, turning a decoding failure into a SpecError.
+def parse_json(text):
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+
+    # Regexes escape operators as \+ \- \* ..., which JSON does not allow.
+    # Keep real JSON escapes (\" \\ \/ \b \f \n \r \t \u) and double the
+    # backslash of any other escape, then try again.
+    fixed = re.sub(r"\\(.)", keep_or_double_escape, text, flags=re.DOTALL)
+    try:
+        return json.loads(fixed)
+    except json.JSONDecodeError as err:
+        message = "Malformed JSON at line {}, column {}: {}"
+        raise SpecError(message.format(err.lineno, err.colno, err.msg)) from err
+
+
+def keep_or_double_escape(match):
+    """Leaves a valid JSON escape alone; turns \\x into \\\\x otherwise."""
+    if match.group(1) in '"\\/bfnrtu':
+        return match.group(0)
+    return "\\\\" + match.group(1)
+
+
+#Returns the "tokens" list, which must exist and must not be empty.
+def check_tokens_list(data):
+    if not isinstance(data, dict) or not data.get("tokens"):
+        raise SpecError('The spec needs a non-empty "tokens" list')
+    return data["tokens"]
+
+
+def check_regex(name, regex):
+    
+    if regex == "":
+        raise SpecError ("Token '{}': regex is empty".format(name))
+    
+    open_parens = []
+    expecting_atom = False
+    i=0
+    while i< len(regex):
+        ch = regex[i]
+        if ch == "\\":
+            i +=2
+            expecting_atom = False
+            continue
+        if ch == "<":
+            end = regex.find(">" , i +1)
+            word = regex[ i + 1:end] if end != -1 else""
+            if word.isalpha():
+                if word not in KNOWN_SHORTHANDS:
+                    raise SpecError( "Token '{}': unknown shorthand class <{}>".format(name, word))
+                i = end + 1
+                expecting_atom = False
+                continue
+        if ch == "(":
+            open_parens.append(i)
+            expecting_atom = True
+        elif ch == ")":
+            if not open_parens:
+                raise SpecError(
+                    "Token '{}': ')' at position {} has no matching "
+                    "'('".format(name, i))
+            if expecting_atom:
+                raise SpecError(
+                    "Token '{}': empty group or alternative at position {} "
+                    "matches the empty string".format(name, i))
+            open_parens.pop()
+            expecting_atom = False
+        elif ch == "|":
+            if expecting_atom:
+                raise SpecError(
+                    "Token '{}': empty alternative at position {} matches "
+                    "the empty string".format(name, i))
+            expecting_atom = True
+        elif ch != "*":
+            expecting_atom = False
+
+        i += 1
+
+    if open_parens:
+        raise SpecError("Token '{}': '(' at position {} is never "
+                        "closed".format(name, open_parens[-1]))
+    if expecting_atom:
+        raise SpecError("Token '{}': empty alternative at the end matches "
+                        "the empty string".format(name))
+
+
+#Raises SpecError if two token classes share a name.
+def check_duplicates(token_classes):
+    seen = set()
+    for token in token_classes:
+        if token.name in seen:
+            raise SpecError("Duplicate token name '{}'".format(token.name))
+        seen.add(token.name)
+
+            
+
+
+    
