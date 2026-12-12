@@ -16,9 +16,8 @@ from .spec import SpecError
 EPS = ""    # epsilon-transition marker
 DEAD = -1   # DFA dead state
 
-
+#No token class matches at `position` (0-based).
 class ScanError(ValueError):
-    """No token class matches at `position` (0-based)."""
 
     def __init__(self, message, position):
         super().__init__(message)
@@ -51,9 +50,9 @@ class DFA:
 
     def step(self, state, symbol):
         return self.transitions.get(state, {}).get(symbol, DEAD)
-
+    
+   # The token-class name that accepts s, or None.
     def simulate(self, s):
-        """The token-class name that accepts s, or None."""
         state = self.start
         for symbol in s:
             state = self.step(state, symbol)
@@ -73,17 +72,15 @@ class Token:
     def __str__(self):
         return f"Token('{self.type}', '{self.lexeme}', {self.position})"
 
-
+#All states reachable from `states` by one `symbol` edge.
 def move(nfa, states, symbol):
-    """All states reachable from `states` by one `symbol` edge."""
     targets = set()
     for state in states:
         targets |= nfa.transitions.get(state, {}).get(symbol, set())
     return targets
 
-
+#`states` plus everything reachable from them using only EPS edges.
 def eps_closure(nfa, states):
-    """`states` plus everything reachable from them using only EPS edges."""
     closure = set(states)
     stack = list(states)
     while stack:
@@ -171,8 +168,8 @@ def build_token_dfa(spec):
     return determinize(combined, label_of, spec.names)
 
 
+#Tokenize text by repeated maximal munch; skip=true classes are dropped.
 def scan(dfa, spec, text):
-    """Tokenize text by repeated maximal munch; skip=true classes are dropped."""
     skipped = {token.name for token in spec.tokens if token.skip}
     tokens = []
     position = 0

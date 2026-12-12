@@ -29,11 +29,6 @@ class RegexSyntaxError(ValueError):
 
 
 class _Node:
-    """One node of the syntax tree.
-
-    kind is 'literal' (value = the character), 'class' (value = 'letter'
-    or 'digit'), or 'union' / 'concat' / 'plus' (which use children).
-    """
 
     def __init__(self, kind, value="", children=None):
         self.kind = kind
@@ -41,10 +36,9 @@ class _Node:
         self.children = children or []
 
 
-# ---------------------------------------------------------------- 1. parse
-
+#Parse a regex string into a tree. Raise RegexSyntaxError on bad input.
 def parse(regex):
-    """Parse a regex string into a tree. Raise RegexSyntaxError on bad input."""
+    
     if regex == "":
         raise RegexSyntaxError("Regex is empty")
 
@@ -54,9 +48,8 @@ def parse(regex):
         raise RegexSyntaxError(f"')' at position {parser.pos} has no matching '('")
     return tree
 
-
-class _Parser:
-    """Recursive descent: one method per grammar rule."""
+#Recursive descent: one method per grammar rule.
+class _Parser:      
 
     def __init__(self, regex):
         self.regex = regex
@@ -129,19 +122,16 @@ class _Parser:
         return _Node("literal", ch)
 
 
-# ------------------------------------------------------- 2. compile to NFA
-
+#Compile a regex string to an NFA with one start and one accept state.
 def compile_regex(regex):
-    """Compile a regex string to an NFA with one start and one accept state."""
     builder = _Builder()
     start, accept = builder.build(parse(regex))
     builder.nfa.start = start
     builder.nfa.accepts = {accept}
     return builder.nfa
 
-
+#Thompson's construction 
 class _Builder:
-    """Thompson's construction (Sipser §1.3)."""
 
     def __init__(self):
         self.nfa = NFA()
@@ -159,9 +149,9 @@ class _Builder:
         edges[symbol].add(target)
         if symbol != EPS:
             self.nfa.alphabet.add(symbol)
-
+            
+    #Build the fragment for node and return its (start, accept) states.
     def build(self, node):
-        """Build the fragment for node and return its (start, accept) states."""
         if node.kind == "literal" or node.kind == "class":
             chars = SHORTHAND_CLASSES[node.value] if node.kind == "class" else node.value
             start, accept = self.new_state(), self.new_state()
