@@ -37,7 +37,6 @@ class RegexSyntaxError(ValueError):
 
 @dataclass
 class _Node:
-    """Suggested AST node. You may use your own representation."""
 
     kind: str  # 'literal' | 'class' | 'union' | 'concat' | 'plus'
     value: str = ""
@@ -45,7 +44,7 @@ class _Node:
 
 
 def parse(regex: str) -> _Node:
-    """Parse a regex string into an AST. Raise RegexSyntaxError on bad input."""
+    
     if regex == "":
         raise RegexSyntaxError("Regex is empty")
 
@@ -60,12 +59,7 @@ def parse(regex: str) -> _Node:
 
 
 def compile_regex(regex: str) -> NFA:
-    """Compile a regex string to an NFA (see automata.NFA for the model).
-
-    The returned NFA must accept exactly the (non-empty) language of the
-    regex, have exactly one start state and one accept state, and use
-    epsilon transitions as needed (automata.EPS).
-    """
+    
     tree = parse(regex)
 
     builder = _Builder()
@@ -82,10 +76,7 @@ def compile_regex(regex: str) -> NFA:
 
 #Parser_Class
 class _Parser:
-    """Recursive-descent parser with one method per grammar rule.
-    pos is the index of the next character that has not been read.
-    """
-
+    
     def __init__(self, regex):
         self.regex = regex
         self.pos = 0
@@ -122,14 +113,7 @@ class _Parser:
         return _Node(kind="concat", children=children)
 
     def parse_star(self):
-        """star := atom '*'*
-
-        After one character or class, '*' means one or more ('plus'):
-        "ab*" rejects "a" and "<digit>*.<digit>*" rejects "3.".
-        After a group, '*' is the Kleene star, zero or more ('star'):
-        "(a|bb)*c" accepts "c" and "<letter>(<letter>|_)*" accepts "x".
-        A second '*' changes nothing.
-        """
+    
         node = self.parse_atom()
         while self.peek() == "*":
             self.pos += 1
@@ -138,7 +122,7 @@ class _Parser:
         return node
        
     def parse_atom(self):
-        """atom := LITERAL | CLASS | '(' union ')'"""
+        
         ch = self.peek()
 
         if ch == "(":
@@ -167,7 +151,7 @@ class _Parser:
         return _Node(kind="literal", value=ch)
 
     def parse_escape(self):
-        """Returns the literal written as a backslash and one character."""
+        
         if self.pos + 1 >= len(self.regex):
             message = "'\\' at position {} has nothing to escape"
             raise RegexSyntaxError(message.format(self.pos))
@@ -177,11 +161,7 @@ class _Parser:
         return _Node(kind="literal", value=ch)
 
     def parse_shorthand(self):
-        """Returns a class node for <letter> or <digit>.
-
-        Returns None when '<' does not start a <word>, so the caller
-        reads it as a literal '<' (as in the operator regex "<|>").
-        """
+       
         end = self.regex.find(">", self.pos + 1)
         word = self.regex[self.pos + 1:end] if end != -1 else ""
         if not word.isalpha():
@@ -195,16 +175,13 @@ class _Parser:
 
 #Builder_Class
 class _Builder:
-    """Builds one NFA out of fragments (Sipser §1.3).
-    Every fragment is a (start, accept) pair of states.
-    """
 
     def __init__(self):
         self.nfa = NFA()
         self.next_state = 0
 
     def new_state(self):
-        """Returns a fresh state number and adds it to the NFA."""
+        
         state = self.next_state
         self.next_state += 1
         self.nfa.states.add(state)
@@ -235,7 +212,7 @@ class _Builder:
         raise RegexSyntaxError("Unknown node kind '{}'".format(node.kind))
 
     def build_symbols(self, symbols):
-        """start --c--> accept for every character c in symbols."""
+        
         start = self.new_state()
         accept = self.new_state()
         for symbol in symbols:
@@ -243,16 +220,14 @@ class _Builder:
         return start, accept
 
     def build_concat(self, children):
-        """Links each child's accept to the next child's start with EPS."""
+        
         fragments = [self.build(child) for child in children]
         for index in range(len(fragments) - 1):
             self.add_edge(fragments[index][1], EPS, fragments[index + 1][0])
         return fragments[0][0], fragments[-1][1]
 
     def build_union(self, children):
-        """A new start branches by EPS into every child; every child
-        joins a new accept by EPS.
-        """
+        
         start = self.new_state()
         accept = self.new_state()
         for child in children:
@@ -262,7 +237,7 @@ class _Builder:
         return start, accept
 
     def build_closure(self, child):
-        """Kleene closure (zero or more), with one accept state."""
+
         start = self.new_state()
         accept = self.new_state()
         child_start, child_accept = self.build(child)
@@ -274,20 +249,13 @@ class _Builder:
         return start, accept
 
     def build_plus(self, child):
-        """One or more: concat(child, closure(child))."""
         first_start, first_accept = self.build(child)
         rest_start, rest_accept = self.build_closure(child)
         self.add_edge(first_accept, EPS, rest_start)
         return first_start, rest_accept
 
 def without_empty_string(nfa):
-    """Returns an NFA for the language of nfa minus the empty string.
-
-    It holds two copies of nfa. Copy 1 (offset 0) means "nothing read
-    yet": it keeps only the EPS edges, and every symbol edge jumps into
-    copy 2. Copy 2 (offset size) means "at least one symbol read" and is
-    a full copy. Only the accept state of copy 2 accepts, so "" never does.
-    """
+   
     size = max(nfa.states) + 1
     result = NFA(alphabet=set(nfa.alphabet), start=nfa.start)
 
