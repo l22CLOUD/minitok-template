@@ -17,4 +17,4 @@ report sections). The shares must sum to 100%.
 
 | Member | Main contributions | Approx. share |
 |---|---|---|
-| Lujayn Husain | All work | 100% |
+| Lujayn Husain | spec.py edit , regex_compiler.py edit , automata.py edit , bpe_form_scratch.py , Report | 100% |
