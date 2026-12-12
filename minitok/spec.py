@@ -1,32 +1,33 @@
-from __future__ import annotations
-
 import json
-from dataclasses import dataclass, field
-from pathlib import Path
-
-KNOWN_SHORTHANDS = ("letter", "digit")
 
 class SpecError(ValueError):
     """Raised when a token specification is invalid."""
 
 
-@dataclass
 class TokenClass:
-    name: str
-    regex: str
-    skip: bool = False
+    def __init__(self, name, regex, skip=False):
+        self.name = name
+        self.regex = regex
+        self.skip = skip
+
+    def __eq__(self, other):
+        return (isinstance(other, TokenClass) and self.name == other.name
+                and self.regex == other.regex and self.skip == other.skip)
+
+    def __str__(self):
+        return f"TokenClass('{self.name}', '{self.regex}', {self.skip})"
 
 
-@dataclass
 class TokenSpec:
-    tokens: list[TokenClass] = field(default_factory=list)
+    def __init__(self, tokens=None):
+        self.tokens = tokens if tokens is not None else []
 
     @property
-    def names(self) -> list[str]:
+    def names(self):
         return [t.name for t in self.tokens]
 
 
-def load_spec(source: str | Path) -> TokenSpec:
+def load_spec(source):
     data = parse_json(read_source(source))
 
     token_classes = []
@@ -55,7 +56,7 @@ def load_spec(source: str | Path) -> TokenSpec:
 def read_source(source):
     if isinstance(source, str) and source.lstrip().startswith("{"):
         return source
-    with open(Path(source) , "r" , encoding="utf-8") as f:
+    with open(source , "r" , encoding="utf-8") as f:
         return f.read()
 
 
@@ -92,12 +93,6 @@ def double_unknown_escapes(text):
 
 
 
-def keep_or_double_escape(match):
-    if match.group(1) in '"\\/bfnrtu':
-        return match.group(0)
-    return "\\\\" + match.group(1)
-
-
 #Returns the "tokens" list, which must exist and must not be empty.
 def check_tokens_list(data):
     if not isinstance(data, dict) or not data.get("tokens"):
@@ -106,59 +101,14 @@ def check_tokens_list(data):
 
 
 def check_regex(name, regex):
-    
-    if regex == "":
-        raise SpecError ("Token '{}': regex is empty".format(name))
-    
-    open_parens = []
-    expecting_atom = False
-    i=0
-    while i< len(regex):
-        ch = regex[i]
-        if ch == "\\":
-            i +=2
-            expecting_atom = False
-            continue
-        if ch == "<":
-            end = regex.find(">" , i +1)
-            word = regex[ i + 1:end] if end != -1 else""
-            if word.isalpha():
-                if word not in KNOWN_SHORTHANDS:
-                    raise SpecError( "Token '{}': unknown shorthand class <{}>".format(name, word))
-                i = end + 1
-                expecting_atom = False
-                continue
-        if ch == "(":
-            open_parens.append(i)
-            expecting_atom = True
-        elif ch == ")":
-            if not open_parens:
-                raise SpecError(
-                    "Token '{}': ')' at position {} has no matching "
-                    "'('".format(name, i))
-            if expecting_atom:
-                raise SpecError(
-                    "Token '{}': empty group or alternative at position {} "
-                    "matches the empty string".format(name, i))
-            open_parens.pop()
-            expecting_atom = False
-        elif ch == "|":
-            if expecting_atom:
-                raise SpecError(
-                    "Token '{}': empty alternative at position {} matches "
-                    "the empty string".format(name, i))
-            expecting_atom = True
-        elif ch != "*":
-            expecting_atom = False
-
-        i += 1
-
-    if open_parens:
-        raise SpecError("Token '{}': '(' at position {} is never "
-                        "closed".format(name, open_parens[-1]))
-    if expecting_atom:
-        raise SpecError("Token '{}': empty alternative at the end matches "
-                        "the empty string".format(name))
+    # The regex parser already checks everything (empty regex, parentheses,
+    # empty alternatives, shorthand classes), so reuse it instead of repeating it.
+    # Imported here, not at the top, because automata.py imports this file.
+    from .regex_compiler import RegexSyntaxError, parse
+    try:
+        parse(regex)
+    except RegexSyntaxError as err:
+        raise SpecError("Token '{}': {}".format(name, err)) from err
 
 
 #Raises SpecError if two token classes share a name.
@@ -168,8 +118,6 @@ def check_duplicates(token_classes):
         if token.name in seen:
             raise SpecError("Duplicate token name '{}'".format(token.name))
         seen.add(token.name)
-
-            
 
 
     

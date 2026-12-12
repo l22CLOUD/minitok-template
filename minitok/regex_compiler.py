@@ -1,9 +1,22 @@
+"""Part A2 — Regular-expression compiler: regex -> NFA (Thompson's construction).
 
-from __future__ import annotations
+Grammar (precedence: * > concatenation > |):
 
-from dataclasses import dataclass
+    union   := concat ('|' concat)*
+    concat  := star+
+    star    := atom '*'*
+    atom    := LITERAL | CLASS | '(' union ')'
+    CLASS   := '<letter>' | '<digit>'
+    LITERAL := any non-operator char | backslash followed by any char
 
-from .automata import EPS, NFA, eps_closure
+In this spec '*' means ONE or more (a+), so no regex can match "".
+
+Two steps:
+  1. parse()          regex text -> tree of _Node objects
+  2. compile_regex()  tree -> NFA, one (start, accept) fragment per node
+"""
+
+from .automata import EPS, NFA
 
 SHORTHAND_CLASSES = {
     "letter": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
@@ -11,249 +24,167 @@ SHORTHAND_CLASSES = {
 }
 
 
-
 class RegexSyntaxError(ValueError):
     """Raised for malformed regular expressions."""
 
 
-@dataclass
 class _Node:
+    """One node of the syntax tree.
 
-    kind: str  # 'literal' | 'class' | 'union' | 'concat' | 'plus'
-    value: str = ""
-    children: list["_Node"] | None = None
+    kind is 'literal' (value = the character), 'class' (value = 'letter'
+    or 'digit'), or 'union' / 'concat' / 'plus' (which use children).
+    """
+
+    def __init__(self, kind, value="", children=None):
+        self.kind = kind
+        self.value = value
+        self.children = children or []
 
 
-def parse(regex: str) -> _Node:
-    
+# ---------------------------------------------------------------- 1. parse
+
+def parse(regex):
+    """Parse a regex string into a tree. Raise RegexSyntaxError on bad input."""
     if regex == "":
         raise RegexSyntaxError("Regex is empty")
 
     parser = _Parser(regex)
     tree = parser.parse_union()
-
-    # parse_union only stops early at a ')' that no '(' opened.
-    if parser.peek() is not None:
-        message = "')' at position {} has no matching '('"
-        raise RegexSyntaxError(message.format(parser.pos))
+    if parser.pos < len(regex):   # union() only stops early at a stray ')'
+        raise RegexSyntaxError(f"')' at position {parser.pos} has no matching '('")
     return tree
 
 
-def compile_regex(regex: str) -> NFA:
-    
-    tree = parse(regex)
-
-    builder = _Builder()
-    start, accept = builder.build(tree)
-    builder.nfa.start = start
-    builder.nfa.accepts = {accept}
-
-    # A starred group can repeat zero times, so the regex as a whole
-    # may still match "". Tokens must be non-empty, so remove it.
-    if accept in eps_closure(builder.nfa, {start}):
-        return without_empty_string(builder.nfa)
-    return builder.nfa
-
-
-#Parser_Class
 class _Parser:
-    
+    """Recursive descent: one method per grammar rule."""
+
     def __init__(self, regex):
         self.regex = regex
         self.pos = 0
 
     def peek(self):
-        """Returns the next unread character, or None at the end."""
+        """The next unread character, or None at the end."""
         if self.pos < len(self.regex):
             return self.regex[self.pos]
         return None
 
     def parse_union(self):
-        """union := concat ('|' concat)*"""
         children = [self.parse_concat()]
         while self.peek() == "|":
             self.pos += 1
             children.append(self.parse_concat())
-
         if len(children) == 1:
             return children[0]
-        return _Node(kind="union", children=children)
+        return _Node("union", children=children)
 
     def parse_concat(self):
-        """concat := star+   (stops at '|', ')' or the end)"""
         children = []
-        while self.peek() is not None and self.peek() not in "|)":
+        while self.peek() not in (None, "|", ")"):
             children.append(self.parse_star())
-
         if not children:
-            message = ("Empty alternative at position {} matches "
-                       "the empty string")
-            raise RegexSyntaxError(message.format(self.pos))
+            raise RegexSyntaxError(f"Empty alternative at position {self.pos} matches the empty string")
         if len(children) == 1:
             return children[0]
-        return _Node(kind="concat", children=children)
+        return _Node("concat", children=children)
 
     def parse_star(self):
-    
         node = self.parse_atom()
         while self.peek() == "*":
             self.pos += 1
-            if node.kind != "plus":
-                node = _Node(kind="plus", children=[node])
+            if node.kind != "plus":   # a** is the same as a*
+                node = _Node("plus", children=[node])
         return node
-       
+
     def parse_atom(self):
-        
         ch = self.peek()
+        start = self.pos
 
         if ch == "(":
-            open_pos = self.pos
             self.pos += 1
             node = self.parse_union()
             if self.peek() != ")":
-                message = "'(' at position {} is never closed"
-                raise RegexSyntaxError(message.format(open_pos))
+                raise RegexSyntaxError(f"'(' at position {start} is never closed")
             self.pos += 1
             return node
 
         if ch == "*":
-            message = "'*' at position {} has nothing to repeat"
-            raise RegexSyntaxError(message.format(self.pos))
+            raise RegexSyntaxError(f"'*' at position {start} has nothing to repeat")
 
         if ch == "\\":
-            return self.parse_escape()
+            if start + 1 == len(self.regex):
+                raise RegexSyntaxError(f"'\\' at position {start} has nothing to escape")
+            self.pos += 2
+            return _Node("literal", self.regex[start + 1])
 
         if ch == "<":
-            node = self.parse_shorthand()
-            if node is not None:
-                return node
+            end = self.regex.find(">", start + 1)
+            word = self.regex[start + 1:end] if end != -1 else ""
+            if word.isalpha():   # otherwise '<' is just a literal character
+                if word not in SHORTHAND_CLASSES:
+                    raise RegexSyntaxError(f"Unknown shorthand class <{word}> at position {start}")
+                self.pos = end + 1
+                return _Node("class", word)
 
         self.pos += 1
-        return _Node(kind="literal", value=ch)
+        return _Node("literal", ch)
 
-    def parse_escape(self):
-        
-        if self.pos + 1 >= len(self.regex):
-            message = "'\\' at position {} has nothing to escape"
-            raise RegexSyntaxError(message.format(self.pos))
 
-        ch = self.regex[self.pos + 1]
-        self.pos += 2
-        return _Node(kind="literal", value=ch)
+# ------------------------------------------------------- 2. compile to NFA
 
-    def parse_shorthand(self):
-       
-        end = self.regex.find(">", self.pos + 1)
-        word = self.regex[self.pos + 1:end] if end != -1 else ""
-        if not word.isalpha():
-            return None
+def compile_regex(regex):
+    """Compile a regex string to an NFA with one start and one accept state."""
+    builder = _Builder()
+    start, accept = builder.build(parse(regex))
+    builder.nfa.start = start
+    builder.nfa.accepts = {accept}
+    return builder.nfa
 
-        if word not in SHORTHAND_CLASSES:
-            message = "Unknown shorthand class <{}> at position {}"
-            raise RegexSyntaxError(message.format(word, self.pos))
-        self.pos = end + 1
-        return _Node(kind="class", value=word)
 
-#Builder_Class
 class _Builder:
+    """Thompson's construction (Sipser §1.3)."""
 
     def __init__(self):
         self.nfa = NFA()
-        self.next_state = 0
 
     def new_state(self):
-        
-        state = self.next_state
-        self.next_state += 1
+        state = len(self.nfa.states)
         self.nfa.states.add(state)
         self.nfa.transitions[state] = {}
         return state
 
     def add_edge(self, source, symbol, target):
-        """Adds the transition source --symbol--> target."""
         edges = self.nfa.transitions[source]
-        edges.setdefault(symbol, set()).add(target)
+        if symbol not in edges:
+            edges[symbol] = set()
+        edges[symbol].add(target)
         if symbol != EPS:
             self.nfa.alphabet.add(symbol)
 
     def build(self, node):
-        """Returns the (start, accept) fragment for an AST node."""
-        if node.kind == "literal":
-            return self.build_symbols(node.value)
-        if node.kind == "class":
-            return self.build_symbols(SHORTHAND_CLASSES[node.value])
-        if node.kind == "concat":
-            return self.build_concat(node.children)
-        if node.kind == "union":
-            return self.build_union(node.children)
-        if node.kind == "plus":
-            return self.build_plus(node.children[0])
-        if node.kind == "star":
-            return self.build_closure(node.children[0])
-        raise RegexSyntaxError("Unknown node kind '{}'".format(node.kind))
+        """Build the fragment for node and return its (start, accept) states."""
+        if node.kind == "literal" or node.kind == "class":
+            chars = SHORTHAND_CLASSES[node.value] if node.kind == "class" else node.value
+            start, accept = self.new_state(), self.new_state()
+            for ch in chars:
+                self.add_edge(start, ch, accept)
+            return start, accept
 
-    def build_symbols(self, symbols):
-        
-        start = self.new_state()
-        accept = self.new_state()
-        for symbol in symbols:
-            self.add_edge(start, symbol, accept)
+        parts = [self.build(child) for child in node.children]
+
+        if node.kind == "concat":   # chain each part's accept to the next part's start
+            for i in range(len(parts) - 1):
+                self.add_edge(parts[i][1], EPS, parts[i + 1][0])
+            return parts[0][0], parts[-1][1]
+
+        if node.kind == "union":    # new start branches into every part
+            start, accept = self.new_state(), self.new_state()
+            for part_start, part_accept in parts:
+                self.add_edge(start, EPS, part_start)
+                self.add_edge(part_accept, EPS, accept)
+            return start, accept
+
+        # plus: after one match, loop back to match again.
+        # There is no edge that skips the part, so it is "one or more".
+        start, accept = parts[0]
+        self.add_edge(accept, EPS, start)
         return start, accept
-
-    def build_concat(self, children):
-        
-        fragments = [self.build(child) for child in children]
-        for index in range(len(fragments) - 1):
-            self.add_edge(fragments[index][1], EPS, fragments[index + 1][0])
-        return fragments[0][0], fragments[-1][1]
-
-    def build_union(self, children):
-        
-        start = self.new_state()
-        accept = self.new_state()
-        for child in children:
-            child_start, child_accept = self.build(child)
-            self.add_edge(start, EPS, child_start)
-            self.add_edge(child_accept, EPS, accept)
-        return start, accept
-
-    def build_closure(self, child):
-
-        start = self.new_state()
-        accept = self.new_state()
-        child_start, child_accept = self.build(child)
-
-        self.add_edge(start, EPS, child_start)
-        self.add_edge(start, EPS, accept)
-        self.add_edge(child_accept, EPS, child_start)
-        self.add_edge(child_accept, EPS, accept)
-        return start, accept
-
-    def build_plus(self, child):
-        first_start, first_accept = self.build(child)
-        rest_start, rest_accept = self.build_closure(child)
-        self.add_edge(first_accept, EPS, rest_start)
-        return first_start, rest_accept
-
-def without_empty_string(nfa):
-   
-    size = max(nfa.states) + 1
-    result = NFA(alphabet=set(nfa.alphabet), start=nfa.start)
-
-    for state in nfa.states:
-        result.states.add(state)
-        result.states.add(state + size)
-        result.transitions[state] = {}
-        result.transitions[state + size] = {}
-
-    for state in nfa.states:
-        for symbol, targets in nfa.transitions.get(state, {}).items():
-            moved = set(target + size for target in targets)
-            result.transitions[state + size][symbol] = moved
-            if symbol == EPS:
-                result.transitions[state][EPS] = set(targets)
-            else:
-                result.transitions[state][symbol] = set(moved)
-
-    result.accepts = set(accept + size for accept in nfa.accepts)
-    return result
