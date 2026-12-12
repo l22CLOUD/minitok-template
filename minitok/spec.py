@@ -42,7 +42,6 @@ and discarded by the scanner instead of being emitted.
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -132,12 +131,33 @@ def parse_json(text):
     # Regexes escape operators as \+ \- \* ..., which JSON does not allow.
     # Keep real JSON escapes (\" \\ \/ \b \f \n \r \t \u) and double the
     # backslash of any other escape, then try again.
-    fixed = re.sub(r"\\(.)", keep_or_double_escape, text, flags=re.DOTALL)
+
     try:
-        return json.loads(fixed)
+        return json.loads(double_unknown_escapes(text))
     except json.JSONDecodeError as err:
         message = "Malformed JSON at line {}, column {}: {}"
         raise SpecError(message.format(err.lineno, err.colno, err.msg)) from err
+
+
+def double_unknown_escapes(text):
+    """Returns text with every backslash escape that JSON does not know
+    written as an escaped backslash followed by that character."""
+    result = []
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\" and i + 1 < len(text):
+            following = text[i + 1]
+            if following in '"\\/bfnrtu':
+                result.append(ch + following)
+            else:
+                result.append("\\\\" + following)
+            i += 2
+        else:
+            result.append(ch)
+            i += 1
+    return "".join(result)
+
 
 
 def keep_or_double_escape(match):
