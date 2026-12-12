@@ -11,10 +11,6 @@ DEAD = -1
 
 
 class ScanError(ValueError):
-    """Raised when no token class matches at the current input position.
-
-    `position` is the 0-based character offset of the failure."""
-
     def __init__(self, message: str, position: int):
         super().__init__(message)
         self.position = position
@@ -29,8 +25,6 @@ class NFA:
     accepts: set[int] = field(default_factory=set)
 
     def simulate(self, s: str) -> bool:
-        """True iff this NFA accepts string s (on-the-fly subset simulation
-        with epsilon closures). Must handle epsilon cycles."""
         current = eps_closure(self, {self.start})
         for symbol in s:
             current = eps_closure(self, move(self, current, symbol))
@@ -49,7 +43,6 @@ class DFA:
     accepts: dict[int, str] = field(default_factory=dict)
 
     def simulate(self, s: str) -> str | None:
-        """Return the accepting label for s, or None if rejected/incomplete."""
         state = self.start
         for symbol in s:
             state = next_state(self, state, symbol)
@@ -65,7 +58,6 @@ class Token:
 
 
 def eps_closure(nfa: NFA, states: set[int]) -> set[int]:
-    """Epsilon closure of a set of NFA states."""
     closure = set(states)
     stack = list(states)
 
@@ -80,17 +72,7 @@ def eps_closure(nfa: NFA, states: set[int]) -> set[int]:
 
 
 def determinize(nfa: NFA, label_of: dict[int, str], priority: list[str]) -> DFA:
-    """Subset construction (Sipser §1.2) producing a tokenizer DFA.
 
-    label_of: NFA accept state -> token-class name.
-    priority: token-class names from highest to lowest priority; when a
-    DFA state contains several labeled NFA accept states, keep the label
-    with the highest priority (this implements tie-breaking).
-    Transitions must be total over `nfa.alphabet` (use a dead state -1 or
-    omit transitions to it consistently and document your choice).
-    """
-    # Choice: an empty set of NFA states becomes the dead state DEAD (-1).
-    # It is added to the DFA with a self-loop on every symbol.
     symbols = sorted(nfa.alphabet)
     rank = {name: index for index, name in enumerate(priority)}
 
@@ -124,14 +106,6 @@ def determinize(nfa: NFA, label_of: dict[int, str], priority: list[str]) -> DFA:
     return dfa
 
 def build_token_dfa(spec: "TokenSpec") -> DFA:
-    """Compile every token class of the spec into one combined DFA.
-
-    Steps: compile each class regex to an NFA (regex_compiler), union the
-    NFAs with a new start state and epsilon edges, then determinize with
-    per-class labels and spec-order priority.
-    """
-
-     # Imported here because regex_compiler imports this module.
     from .regex_compiler import RegexSyntaxError, compile_regex
 
     combined = NFA(start=0)
@@ -158,14 +132,6 @@ def build_token_dfa(spec: "TokenSpec") -> DFA:
 
 
 def scan(dfa: DFA, spec: "TokenSpec", text: str) -> list[Token]:
-    """Tokenize `text` by repeated maximal munch from the DFA start state.
-
-    At each position: walk the DFA as far as possible, remember the last
-    accepting label seen and its length; emit that Token (longest match);
-    if the class has skip=true, discard instead. On no match, raise
-    ScanError with the failing position. Must handle end-of-input while
-    inside a token (e.g. text ending in an identifier).
-    """
     skipped = set(token.name for token in spec.tokens if token.skip)
     tokens = []
     position = 0
@@ -186,13 +152,7 @@ def scan(dfa: DFA, spec: "TokenSpec", text: str) -> list[Token]:
 
 
 
-
-
-
-
-
 def move(nfa, states, symbol):
-    """Returns the states reachable from states by one edge on symbol."""
     targets = set()
     for state in states:
         targets |= nfa.transitions.get(state, {}).get(symbol, set())
@@ -200,14 +160,11 @@ def move(nfa, states, symbol):
 
 
 def next_state(dfa, state, symbol):
-    """Returns the DFA state after reading symbol, or DEAD if there is none."""
     return dfa.transitions.get(state, {}).get(symbol, DEAD)
 
 
 def pick_label(nfa_states, label_of, rank):
-    """Returns the highest-priority label among nfa_states, or None.
-    A lower rank means a higher priority (declared earlier in the spec).
-    """
+
     best = None
     best_rank = len(rank)
     for state in nfa_states:
@@ -222,7 +179,7 @@ def pick_label(nfa_states, label_of, rank):
 
 
 def add_dead_state(dfa, symbols):
-    """Adds the DEAD state, looping back to itself on every symbol."""
+   
     dfa.states.add(DEAD)
     dfa.transitions[DEAD] = {}
     for symbol in symbols:
@@ -230,9 +187,6 @@ def add_dead_state(dfa, symbols):
 
 
 def copy_into(target, nfa, offset):
-    """Copies every state and edge of nfa into target, adding offset to
-    each state number so the two NFAs never share a state.
-    """
     target.alphabet |= nfa.alphabet
     for state in nfa.states:
         target.states.add(state + offset)
@@ -243,12 +197,6 @@ def copy_into(target, nfa, offset):
 
 
 def longest_match(dfa, text, start):
-    """Walks the DFA from text[start] until it dies or the text ends.
-
-    Returns (label, end) for the last accepting state that was reached,
-    so text[start:end] is the longest match. Returns (None, start) if no
-    accepting state was reached.
-    """
     state = dfa.start
     label = None
     end = start
@@ -267,17 +215,10 @@ def longest_match(dfa, text, start):
 
 
 def is_word_char(ch):
-    """Returns True for letters, digits and '_'."""
     return ch.isalnum() or ch == "_"
 
 
 def check_word_boundary(text, end):
-    """Raises ScanError if a token ending in a word character runs
-    straight into another word character.
-
-    This makes "9lives" an error at position 1 instead of INT "9"
-    followed by IDENT "lives".
-    """
     if end >= len(text):
         return
     if is_word_char(text[end - 1]) and is_word_char(text[end]):
