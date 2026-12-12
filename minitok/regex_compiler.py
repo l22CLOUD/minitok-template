@@ -1,22 +1,3 @@
-"""Part A2 — Regular-expression compiler: regex -> NFA (Thompson's construction).
-
-Grammar you must support (see spec.py for the surface syntax):
-
-    union   := concat ('|' concat)*
-    concat  := star+
-    star    := atom '*'*
-    atom    := LITERAL | CLASS | '(' union ')'
-    CLASS   := '<letter>' | '<digit>'
-    LITERAL := any non-operator char | backslash followed by any char
-               (operators: | * ( ) and backslash; see spec.py for '<')
-
-Design guidance:
-  - Parse to an AST (or postfix) with correct precedence (* > concat > |).
-  - Compile each AST node to an NFA fragment following Sipser's inductive
-    construction (§1.3): one start state, one accept state per fragment.
-  - Remember: postfix '*' in THIS spec means "one or more" (a+), so
-    `a*` compiles as concat(a, closure(a)). Empty matches must be impossible.
-"""
 
 from __future__ import annotations
 

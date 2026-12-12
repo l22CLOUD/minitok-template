@@ -1,20 +1,3 @@
-"""Parts A3/A4 — Finite automata models, determinization, and the scanner.
-
-Data model (plain Python, no external deps):
-
-  - An NFA is a set of states with transitions
-        nfa.transitions[state][symbol] -> set of states
-    symbol is a single character, or EPS (epsilon).
-  - A DFA has a total transition function
-        dfa.transitions[state][symbol] -> state
-  - Accepting states of a tokenizer DFA are *labeled* with the token-class
-    name they recognize (dfa.accepts[state] == "IDENT"), because one DFA
-    serves the whole token specification.
-
-The scanner performs MAXIMAL MUNCH (longest match wins) with PRIORITY
-tie-breaking: among equally-long matches at the same position, the token
-class declared earliest in the spec wins.
-"""
 
 from __future__ import annotations
 
@@ -24,9 +7,6 @@ from .spec import SpecError
 
 EPS = ""  # epsilon-transition marker
 
-# Dead state of every DFA built here. It is a real state: it never
-# accepts and every symbol loops back to it, which keeps the transition
-# function total. Symbols outside the alphabet also lead to it.
 DEAD = -1
 
 
