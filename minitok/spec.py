@@ -27,27 +27,6 @@ class TokenSpec:
 
 
 def load_spec(source: str | Path) -> TokenSpec:
-    """Load and validate a token specification from a JSON file path or a
-    JSON string.
-
-    How to tell them apart: a `Path` object is always a file path. A `str`
-    whose first non-whitespace character is '{' is JSON text; any other
-    `str` is a file path. (So "{not json" is malformed JSON -> SpecError,
-    and a missing file may raise OSError or SpecError.)
-
-    Must raise SpecError (with a helpful message) for:
-      - malformed JSON
-      - missing/empty "tokens" list
-      - duplicate token names
-      - empty regex strings
-      - regexes that can match the empty string (tokens must be non-empty)
-      - unknown shorthand classes or unbalanced parentheses
-
-    Returns a TokenSpec preserving the declared order (order defines
-    priority for maximal-munch tie-breaking: earlier = higher priority).
-    """
-    # TODO(PART A1): implement
-
     data = parse_json(read_source(source))
 
     token_classes = []
