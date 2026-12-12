@@ -56,7 +56,7 @@ class _Parser:
         self.pos = 0
 
     def peek(self):
-        """The next unread character, or None at the end."""
+        #The next unread character, or None at the end
         if self.pos < len(self.regex):
             return self.regex[self.pos]
         return None

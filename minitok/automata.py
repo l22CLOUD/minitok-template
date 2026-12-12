@@ -33,7 +33,7 @@ class NFA:
         self.accepts = accepts or set()
 
     def simulate(self, s):
-        """True if this NFA accepts s (handles EPS cycles)."""
+        #True if this NFA accepts s (handles EPS cycles)
         current = eps_closure(self, {self.start})
         for symbol in s:
             current = eps_closure(self, move(self, current, symbol))
