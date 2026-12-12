@@ -1,0 +1,25 @@
+import math
+from collections import Counter
+
+MAX_RETRIES = 3
+LEARNING_RATE = 0.0025
+
+def compute_exponential_moving_average_with_warmup(values, alpha=0.1, warmup_steps=10):
+    smoothed = []
+    running = values[0] if values else 0.0
+    for step, value in enumerate(values):
+        weight = min(1.0, (step + 1) / warmup_steps) * alpha
+        running = (1 - weight) * running + weight * value
+        smoothed.append(round(running, 4))
+    return smoothed
+
+def summarize_word_frequencies(text, top_k=5):
+    counts = Counter(word.lower() for word in text.split() if len(word) >= 3)
+    return {"total": sum(counts.values()), "top": counts.most_common(top_k)}
+
+if __name__ == "__main__":
+    print(compute_exponential_moving_average_with_warmup([12, 15, 11, 19, 1234567890], alpha=0.5))
+
+Every tokenizer makes a bet about which pieces of text deserve their own name. A hand-written lexer bets that a programmer can list the shapes in advance: identifiers, numbers, operators, and a handful of keywords such as def, return, and import. That bet pays off for source code, where the grammar is fixed and a rare identifier like getUserAccountBalanceInMinorCurrencyUnits is still one clean token. It fails on ordinary prose the moment a writer reaches for a word outside the alphabet, such as the spelling naïve with its diaeresis, or simply drops an emoji like 🚀 or 👍🏽 into a sentence.
+
+A learned subword vocabulary makes the opposite bet. Nobody lists the pieces; instead, a training run counts which neighbouring symbols appear together most often and glues them into new tokens, again and again, until the vocabulary reaches a target size. Common words such as the, and, or tokenizer end up as single entries, while sesquipedalian or floccinaucinihilipilification are spelled out from smaller fragments. Numbers are a special headache: 3.14159, 2026, and 1234567890 may be chopped into chunks that carry no arithmetic meaning, and a family emoji 👨‍👩‍👧 or the flag 🇧🇭 can cost several tokens because each is built from many code points and even more bytes.

@@ -1,0 +1,11 @@
+{
+  "tokens": [
+    {"name": "WS",      "regex": "( |\n|\t)*", "skip": true},
+    {"name": "KEYWORD", "regex": "def|return|for|in|if|elif|else|while|import|from|class|and|or|not|None|True|False|lambda|with|as"},
+    {"name": "IDENT",   "regex": "(<letter>|_)|(<letter>|_)(<letter>|<digit>|_)*"},
+    {"name": "NUMBER",  "regex": "<digit>*|<digit>*.<digit>*"},
+    {"name": "STRING",  "regex": "\"(<letter>|<digit>|_| )*\""},
+    {"name": "OP",      "regex": "==|!=|\\<=|\\>=|\\+|-|\\*|/|=|\\<|\\>"},
+    {"name": "PUNCT",   "regex": "\\(|\\)|[|]|{|}|:|,|.|;"}
+  ]
+}
