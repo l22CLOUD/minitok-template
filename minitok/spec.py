@@ -128,10 +128,6 @@ def parse_json(text):
     except json.JSONDecodeError:
         pass
 
-    # Regexes escape operators as \+ \- \* ..., which JSON does not allow.
-    # Keep real JSON escapes (\" \\ \/ \b \f \n \r \t \u) and double the
-    # backslash of any other escape, then try again.
-
     try:
         return json.loads(double_unknown_escapes(text))
     except json.JSONDecodeError as err:
@@ -140,8 +136,6 @@ def parse_json(text):
 
 
 def double_unknown_escapes(text):
-    """Returns text with every backslash escape that JSON does not know
-    written as an escaped backslash followed by that character."""
     result = []
     i = 0
     while i < len(text):
@@ -161,7 +155,6 @@ def double_unknown_escapes(text):
 
 
 def keep_or_double_escape(match):
-    """Leaves a valid JSON escape alone; turns \\x into \\\\x otherwise."""
     if match.group(1) in '"\\/bfnrtu':
         return match.group(0)
     return "\\\\" + match.group(1)
